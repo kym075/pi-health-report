@@ -1,0 +1,12 @@
+[Unit]
+Description=Pi Health measurement every five minutes (Asia/Tokyo)
+
+[Timer]
+OnCalendar=*-*-* *:00/5:00 Asia/Tokyo
+Persistent=true
+AccuracySec=1s
+RandomizedDelaySec=0
+Unit=pi-health-collect.service
+
+[Install]
+WantedBy=timers.target

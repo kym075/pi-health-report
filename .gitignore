@@ -1,0 +1,50 @@
+# Default deny: only reviewed public files are eligible for Git.
+# Keep these allow rules synchronized with PUBLICATION_FILES.txt.
+# New files stay private until both lists are deliberately updated.
+*
+
+# Public directory traversal; unlisted children remain ignored.
+!/.github/
+!/.github/workflows/
+!/benchmarks/
+!/examples/
+!/systemd/
+!/tests/
+!/tools/
+
+# Reviewed public files.
+!/.github/workflows/tests.yml
+!/.gitignore
+!/LICENSE
+!/PUBLICATION_FILES.txt
+!/README.md
+!/benchmarks/100k.json
+!/collect_pi_metrics.py
+!/examples/daily-sample-report.html
+!/examples/daily-sample.csv
+!/examples/sample-report.html
+!/examples/sample.csv
+!/examples/screenshot.png
+!/manage_pi_reports.py
+!/pi_health_report.py
+!/systemd/pi-health-collect.service.in
+!/systemd/pi-health-collect.timer
+!/systemd/pi-health-report.service.in
+!/tests/test_collect.py
+!/tests/test_daily.py
+!/tests/test_render_systemd.py
+!/tests/test_report.py
+!/tests/test_systemd.py
+!/tools/benchmark.py
+!/tools/generate_sample.py
+!/tools/render_systemd.py
+
+# Defense in depth: never include runtime data or local configuration.
+/local-data/
+/dist/
+**/__pycache__/
+**/.env
+**/.env.*
+**/*.key
+**/*.pem
+/systemd/*.service

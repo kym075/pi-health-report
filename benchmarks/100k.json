@@ -1,0 +1,17 @@
+{
+  "measured_at_utc": "2026-11-24T06:18:04.517965+00:00",
+  "python": "3.14.9",
+  "os": "Linux",
+  "architecture": "aarch64",
+  "synthetic": true,
+  "rows": 100000,
+  "seconds": [
+    3.840007947999993,
+    4.25829018200011,
+    3.9576040760000524
+  ],
+  "median_seconds": 3.9576040760000524,
+  "csv_bytes": 4000050,
+  "html_bytes": 4086136,
+  "scope": "Subprocess startup, CSV read/validation/sort, full SVG rendering and HTML write. Excludes sample generation and browser rendering."
+}

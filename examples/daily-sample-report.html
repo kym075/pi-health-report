@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+<title>Pi Health Report</title><style>
+body{font-family:system-ui,sans-serif;background:#f1f5f9;color:#172033;margin:0;padding:24px}
+main{max-width:1000px;margin:auto}h1{letter-spacing:-.04em}section{background:white;border:1px solid #cbd5e1;border-radius:14px;padding:20px;margin:20px 0}
+svg{display:block;width:100%;height:auto}svg text{font-size:12px;fill:#475569}p,footer{line-height:1.7}h2{font-size:20px}
+</style></head><body><main><h1>Pi Health Report</h1>
+<p>Report date: 2026-01-02 · Time zone: Asia/Tokyo<br>First measurement: 2026-01-02T00:00:00+09:00<br>Last measurement: 2026-01-02T23:55:00+09:00<br>Valid rows: 3 · Invalid rows: 0</p>
+<section><h2>CPU temperature</h2>
+<p>Min 40.00°C · Mean 45.00°C · Max 50.00°C</p>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 275" role="img" aria-label="CPU temperature time series">
+<title>CPU temperature (°C)</title><path d="M65 30V220H865" fill="none" stroke="#94a3b8"/>
+<text x="55" y="224" text-anchor="end">39.0</text><text x="55" y="134" text-anchor="end">45.0</text><text x="55" y="44" text-anchor="end">51.0</text><polyline points="65.00,205.00 466.39,55.00 865.00,130.00" fill="none" stroke="#ea580c" stroke-width="2"/>
+<circle cx="65" cy="205.00" r="3" fill="#ea580c"/>
+<text x="65" y="250">2026-01-02T00:00:00+09:00</text>
+<text x="865" y="270" text-anchor="end">2026-01-02T23:55:00+09:00</text></svg></section><section><h2>Memory usage</h2>
+<p>Min 20.00% · Mean 25.00% · Max 30.00%</p>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 275" role="img" aria-label="Memory usage time series">
+<title>Memory usage (%)</title><path d="M65 30V220H865" fill="none" stroke="#94a3b8"/>
+<text x="55" y="224" text-anchor="end">19.0</text><text x="55" y="134" text-anchor="end">25.0</text><text x="55" y="44" text-anchor="end">31.0</text><polyline points="65.00,205.00 466.39,55.00 865.00,130.00" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="65" cy="205.00" r="3" fill="#2563eb"/>
+<text x="65" y="250">2026-01-02T00:00:00+09:00</text>
+<text x="865" y="270" text-anchor="end">2026-01-02T23:55:00+09:00</text></svg></section><section><h2>Disk usage</h2>
+<p>Min 10.00% · Mean 15.00% · Max 20.00%</p>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 275" role="img" aria-label="Disk usage time series">
+<title>Disk usage (%)</title><path d="M65 30V220H865" fill="none" stroke="#94a3b8"/>
+<text x="55" y="224" text-anchor="end">9.0</text><text x="55" y="134" text-anchor="end">15.0</text><text x="55" y="44" text-anchor="end">21.0</text><polyline points="65.00,205.00 466.39,55.00 865.00,130.00" fill="none" stroke="#059669" stroke-width="2"/>
+<circle cx="65" cy="205.00" r="3" fill="#059669"/>
+<text x="65" y="250">2026-01-02T00:00:00+09:00</text>
+<text x="865" y="270" text-anchor="end">2026-01-02T23:55:00+09:00</text></svg></section><footer>Visualizes only the supplied CSV. No device collection or network requests.</footer>
+</main></body></html>
