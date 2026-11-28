@@ -33,6 +33,75 @@ class ReportTests(unittest.TestCase):
         self.assertNotIn('https://', html)
         self.assertNotIn('<link', html)
 
+    def test_diagnostics_report_distinguishes_new_flags_baseline_and_reboot(self):
+        a = '11111111-1111-4111-8111-111111111111'
+        b = '22222222-2222-4222-8222-222222222222'
+        content = HEADER.rstrip() + ',throttled_flags,cpu_percent,boot_id\n'
+        for minute, flags, cpu, boot in (
+            ('00', '0x0', '10', a), ('05', '0x10001', '20', a),
+            ('10', '0x10000', '', a), ('15', '', '', ''),
+            ('25', '0x10000', '30', b), ('30', '', '40', b),
+        ):
+            content += f'2026-01-01T00:{minute}:00Z,42,35,20,{flags},{cpu},{boot}\n'
+        result, output = self.run_cli(content, '--strict', '--report-date', '2026-01-01')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        html = output.read_text()
+        self.assertIn('Latest sample — current flags: Unavailable', html)
+        self.assertIn('New history flags: 1', html)
+        self.assertIn('Already set at first observation: 1', html)
+        self.assertIn('Undervoltage', html)
+        self.assertIn('Boot changes observed: 1', html)
+        self.assertIn('Possible sampling gaps: 1', html)
+        self.assertNotIn(a, html)
+        self.assertNotIn(b, html)
+        cpu_chart = html.split('<h2>CPU usage</h2>')[1]
+        self.assertEqual(cpu_chart.count('<polyline '), 2)
+
+    def test_diagnostics_do_not_claim_no_new_flags_with_only_a_baseline(self):
+        content = HEADER.rstrip() + ',throttled_flags,cpu_percent,boot_id\n'
+        content += '2026-01-01T00:00:00Z,42,35,20,0x0,,11111111-1111-4111-8111-111111111111\n'
+        result, output = self.run_cli(content, '--strict')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Latest sample — current flags: None active', output.read_text())
+        self.assertIn('New history flags: Not enough comparable samples', output.read_text())
+        self.assertEqual(output.read_text().count('<svg '), 3)
+
+    def test_strict_rejects_invalid_diagnostics(self):
+        for fields in ('0x100000000,,', '0x0,nan,', ',101,', ',,not-a-uuid'):
+            with self.subTest(fields=fields):
+                content = HEADER.rstrip() + ',throttled_flags,cpu_percent,boot_id\n'
+                content += f'2026-01-01T00:00:00Z,42,35,20,{fields}\n'
+                result, output = self.run_cli(content, '--strict')
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertFalse(output.exists())
+
+    def test_daily_diagnostics_use_elapsed_time_across_dst(self):
+        boot = '11111111-1111-4111-8111-111111111111'
+        for day, first, second, gap in (('2026-03-08', '06:55', '07:00', 0),
+                                        ('2026-11-01', '05:55', '06:05', 1)):
+            with self.subTest(day=day):
+                content = HEADER.rstrip() + ',throttled_flags,cpu_percent,boot_id\n'
+                content += f'{day}T{first}:00Z,42,35,20,0x0,10,{boot}\n'
+                content += f'{day}T{second}:00Z,42,35,20,0x10000,20,{boot}\n'
+                result, output = self.run_cli(content, '--strict', '--report-date', day,
+                                              '--timezone', 'America/New_York')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                html = output.read_text()
+                self.assertIn(f'Possible sampling gaps: {gap}', html)
+                self.assertIn('New history flags: 1', html)
+
+    def test_same_boot_observations_at_same_instant_are_combined(self):
+        boot = '11111111-1111-4111-8111-111111111111'
+        for flags in (('0x0', '0x10000'), ('0x10000', '0x0')):
+            with self.subTest(flags=flags):
+                content = HEADER.rstrip() + ',throttled_flags,cpu_percent,boot_id\n'
+                content += f'2026-01-01T00:00:00Z,42,35,20,0x0,,{boot}\n'
+                for value in flags:
+                    content += f'2026-01-01T00:05:00Z,42,35,20,{value},,{boot}\n'
+                result, output = self.run_cli(content, '--strict')
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('New history flags: 1', output.read_text())
+
     def test_empty_and_header_only_csv_fail_without_output(self):
         for content in ('', HEADER):
             with self.subTest(content=content):
