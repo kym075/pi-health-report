@@ -29,6 +29,10 @@ class DailyTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.data = Path(self.tmp.name) / 'local-data'
+        fixture = patch('collect_pi_metrics.read_diagnostics', return_value=(
+            '0x0', '12.00', '11111111-1111-4111-8111-111111111111'))
+        self.addCleanup(fixture.stop)
+        fixture.start()
 
     def test_collection_uses_jst_date_but_keeps_utc_csv_timestamps(self):
         self.assertTrue((ROOT / 'manage_pi_reports.py').exists(), 'daily manager must exist')
@@ -46,8 +50,9 @@ class DailyTests(unittest.TestCase):
             with (self.data / 'csv' / filename).open(newline='') as stream:
                 rows = list(csv.reader(stream))
             self.assertEqual(len(rows), 2)
-            self.assertEqual(rows[0], HEADER.strip().split(','))
+            self.assertEqual(rows[0], HEADER.strip().split(',') + ['throttled_flags', 'cpu_percent', 'boot_id'])
             self.assertEqual(rows[1][0], expected)
+            self.assertEqual(rows[1][4], '0x0')
         self.assertTrue((self.data / '.pi-health.lock').exists())
 
     def write_day(self, day, lines):

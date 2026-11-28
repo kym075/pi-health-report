@@ -30,30 +30,35 @@ class CollectorTests(unittest.TestCase):
     def test_first_collection_creates_report_compatible_row(self):
         self.assertTrue((ROOT / 'collect_pi_metrics.py').exists(), 'collector must exist')
         collector = load_collector()
-        with patch.object(collector, 'read_cpu_temperature', return_value=48.125), \
-             patch.object(collector, 'read_memory_percent', return_value=37.5), \
-             patch.object(collector, 'read_disk_percent', return_value=29.25) as disk:
+        with self.fake_metrics(collector), \
+             patch.object(collector, 'read_disk_percent', return_value=29.25) as disk, \
+             patch.object(collector, 'read_throttled_flags', return_value=0x10001), \
+             patch.object(collector, 'read_cpu_percent', return_value=12.5):
             self.assertEqual(collector.main([str(self.csv)]), 0)
             disk.assert_called_once_with('/')
         with self.csv.open(newline='') as stream:
             rows = list(csv.reader(stream))
-        self.assertEqual(rows[0], ['timestamp', 'cpu_temp_c', 'memory_percent', 'disk_percent'])
+        self.assertEqual(rows[0], ['timestamp', 'cpu_temp_c', 'memory_percent', 'disk_percent',
+                                   'throttled_flags', 'cpu_percent', 'boot_id'])
         self.assertEqual(len(rows), 2)
         self.assertRegex(rows[1][0], r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
-        self.assertEqual(rows[1][1:], ['48.12', '37.50', '29.25'])
+        self.assertEqual(rows[1][1:], ['48.12', '37.50', '29.25', '0x10001', '12.50', ''])
         output = self.csv.with_suffix('.html')
         result = subprocess.run([sys.executable, str(ROOT / 'pi_health_report.py'),
                                  str(self.csv), '--strict', '-o', str(output)],
                                 capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Valid rows: 1', output.read_text())
-        self.assertEqual(output.read_text().count('<svg '), 3)
+        self.assertEqual(output.read_text().count('<svg '), 4)
 
     @contextlib.contextmanager
     def fake_metrics(self, collector):
         with patch.object(collector, 'read_cpu_temperature', return_value=48.125), \
              patch.object(collector, 'read_memory_percent', return_value=37.5), \
-             patch.object(collector, 'read_disk_percent', return_value=29.25):
+             patch.object(collector, 'read_disk_percent', return_value=29.25), \
+             patch.object(collector, 'read_throttled_flags', return_value=None), \
+             patch.object(collector, 'read_cpu_percent', return_value=None), \
+             patch.object(collector, 'read_boot_id', return_value=None):
             yield
 
     def test_second_collection_appends_without_duplicate_header(self):
@@ -66,7 +71,64 @@ class CollectorTests(unittest.TestCase):
         with self.csv.open(newline='') as stream:
             rows = list(csv.reader(stream))
         self.assertEqual(len(rows), 3)
-        self.assertEqual(rows.count(collector.COLUMNS), 1)
+        self.assertEqual(rows.count(collector.DIAGNOSTIC_COLUMNS), 1)
+        self.assertEqual(rows[-1][-3:], ['', '', ''])
+
+    def test_append_migrates_legacy_rows_without_inventing_values(self):
+        collector = load_collector()
+        self.csv.write_text('\ufeff' + ','.join(collector.COLUMNS) + '\n2026-01-01T00:00:00Z,40,20,10')
+        with self.fake_metrics(collector):
+            collector.collect_once(self.csv)
+        with self.csv.open(encoding='utf-8-sig', newline='') as stream:
+            header, old, new = csv.reader(stream)
+        self.assertEqual(header[-3:], ['throttled_flags', 'cpu_percent', 'boot_id'])
+        self.assertEqual(old, ['2026-01-01T00:00:00Z', '40', '20', '10', '', '', ''])
+        self.assertEqual(new[-3:], ['', '', ''])
+
+    def test_invalid_legacy_row_width_prevents_migration(self):
+        collector = load_collector()
+        for invalid in ('2026-01-01,40,20\n', '"unterminated\n'):
+            with self.subTest(invalid=invalid):
+                before = (','.join(collector.COLUMNS) + '\n' + invalid).encode()
+                self.csv.write_bytes(before)
+                with self.fake_metrics(collector), self.assertRaisesRegex(ValueError, '元のCSVは変更していません'):
+                    collector.collect_once(self.csv)
+                self.assertEqual(self.csv.read_bytes(), before)
+
+    def test_power_flag_unavailability_is_distinct_from_zero(self):
+        collector = load_collector()
+        for stdout, expected in (('throttled=0x0\n', 0), ('throttled=0x10001\n', 0x10001),
+                                 ('throttled=0x100000000\n', None), ('unexpected\n', None)):
+            with self.subTest(stdout=stdout), patch('subprocess.run', return_value=subprocess.CompletedProcess(
+                    ['vcgencmd', 'get_throttled'], 0, stdout=stdout)) as run:
+                self.assertEqual(collector.read_throttled_flags(), expected)
+                self.assertEqual(run.call_args.args[0], ['vcgencmd', 'get_throttled'])
+                self.assertEqual(run.call_args.kwargs['timeout'], 2)
+        for error in (FileNotFoundError(), subprocess.TimeoutExpired('vcgencmd', 2),
+                      subprocess.CalledProcessError(1, 'vcgencmd')):
+            with patch('subprocess.run', side_effect=error):
+                self.assertIsNone(collector.read_throttled_flags())
+
+    def test_cpu_usage_uses_deltas_excluding_guest_and_handles_invalid_samples(self):
+        collector = load_collector()
+        fixture = self.csv.with_name('stat')
+        start = 'cpu  10 0 20 100 5 0 0 0 3 0\n'
+        end = 'cpu  20 0 20 125 10 0 0 0 13 0\n'
+        for second, expected in ((end, 25.0), (start, None), (end.replace('125', '99'), None),
+                                 ('cpu nope\n', None)):
+            fixture.write_text(start)
+            with self.subTest(second=second), patch('time.sleep', side_effect=lambda _: fixture.write_text(second)):
+                self.assertEqual(collector.read_cpu_percent(fixture), expected)
+
+    def test_boot_id_validates_fixture_file(self):
+        collector = load_collector()
+        boot = '12345678-1234-4321-abcd-123456789abc'
+        fixture = self.csv.with_name('boot-id')
+        self.assertIsNone(collector.read_boot_id(fixture))
+        fixture.write_text('invalid')
+        self.assertIsNone(collector.read_boot_id(fixture))
+        fixture.write_text(boot + '\n')
+        self.assertEqual(collector.read_boot_id(fixture), boot)
 
     def test_empty_csv_gets_header(self):
         collector = load_collector()
@@ -165,10 +227,10 @@ class CollectorTests(unittest.TestCase):
 
     def test_existing_bom_and_missing_final_newline_keep_separate_rows(self):
         collector = load_collector()
-        header = ','.join(collector.COLUMNS)
+        header = ','.join(collector.DIAGNOSTIC_COLUMNS)
         for prefix, ending in (('', '\n'), ('\ufeff', '\r\n'), ('', ''), ('', '\r')):
             with self.subTest(prefix=prefix, ending=ending):
-                before = (prefix + header + '\n2026-01-01T00:00:00Z,40.00,20.00,10.00' + ending).encode()
+                before = (prefix + header + '\n2026-01-01T00:00:00Z,40.00,20.00,10.00,,,' + ending).encode()
                 self.csv.write_bytes(before)
                 with self.fake_metrics(collector):
                     self.assertEqual(collector.main([str(self.csv), '--disk-path', '/fake-mount']), 0)
@@ -176,8 +238,8 @@ class CollectorTests(unittest.TestCase):
                 with self.csv.open(encoding='utf-8-sig', newline='') as stream:
                     rows = list(csv.reader(stream))
                 self.assertEqual(len(rows), 3)
-                self.assertTrue(all(len(row) == 4 for row in rows))
-                self.assertEqual(rows.count(collector.COLUMNS), 1)
+                self.assertTrue(all(len(row) == 7 for row in rows))
+                self.assertEqual(rows.count(collector.DIAGNOSTIC_COLUMNS), 1)
 
     def test_invalid_csv_encoding_and_symlink_leave_target_unchanged(self):
         collector = load_collector()

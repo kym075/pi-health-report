@@ -3,7 +3,8 @@
 Raspberry PiのCPU温度・メモリ使用率・ディスク使用率を記録し、ブラウザで開けるHTMLレポートを作るツールです。
 
 - Python標準ライブラリのみ。追加パッケージ・Webサーバー・CDNは不要
-- 3つのグラフと最小・平均・最大値を表示
+- CPU温度・メモリ使用率・ディスク使用率と、取得できた場合はCPU使用率をグラフ表示
+- 低電圧・スロットリング、再起動の観測区間、日別の欠測候補を表示
 - HTMLは単一ファイルで、オフラインでも表示可能
 - 定期計測は5分ごと。日本時間の日付でCSVを保存し、毎時、前日・当日のHTMLを更新
 
@@ -32,12 +33,14 @@ python3 pi_health_report.py examples/sample.csv -o report.html
 python3 pi_health_report.py input.csv -o report.html
 ```
 
-CSVはUTF-8で、次のヘッダーと列順にしてください。日時はISO形式、温度は摂氏、使用率は0〜100です。
+CSVはUTF-8で、従来の4列と診断付きの7列に対応します。日時はISO形式、温度は摂氏、使用率は0〜100です。
 
 ```csv
 timestamp,cpu_temp_c,memory_percent,disk_percent
 2026-01-01T00:00:00Z,47.00,42.00,30.00
 ```
+
+診断付きCSVでは、上記の末尾に `throttled_flags,cpu_percent,boot_id` が付きます。取得できなかった項目は空欄です。起動IDはHTMLには表示しません。
 
 不正な行は通常スキップします。エラーとして扱う場合は `--strict` を指定してください。その他のオプションは `python3 pi_health_report.py --help` で確認できます。
 
@@ -73,6 +76,12 @@ timestamp,cpu_temp_c,memory_percent,disk_percent
 - HTML：`local-data/reports/YYYY-MM-DD.html`
 
 ファイルの日付は日本時間、CSV内の日時はUTCです。過去のファイルは保持します。停止中の測定値は遡って補完しません。
+
+旧形式のCSVに追記すると、そのファイルだけが7列になり、既存行の追加3列は空欄のままです。旧版ツールでは7列のCSVを読み込めません。
+
+### 旧CSVが壊れている場合
+
+移行できない場合は、元のCSVを上書きせずに終了します。下記の手順で停止し、該当CSVを `local-data/csv/` の外の非公開ディレクトリに退避してから再開してください。次回の計測で新しいCSVが作られます。
 
 ### 停止・再開
 
